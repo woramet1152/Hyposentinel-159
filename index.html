@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HypoSentinel | Early Warning System</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* --- CSS VARIABLES & THEMING --- */
+        :root {
+            --primary: #008080; /* Teal */
+            --primary-light: #4db8ff; /* Medical Blue */
+            --bg-color: #f0f4f8;
+            --text-main: #1a202c;
+            --text-muted: #4a5568;
+            --glass-bg: rgba(255, 255, 255, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.5);
+            --card-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.1);
+            --sidebar-width: 250px;
+            
+            /* Risk Colors */
+            --risk-normal: #38b259;
+            --risk-watch: #f6e05e;
+            --risk-warning: #ed8936;
+            --risk-high: #e53e3e;
+        }
+
+        [data-theme="dark"] {
+            --bg-color: #0f172a;
+            --text-main: #f8fafc;
+            --text-muted: #cbd5e1;
+            --glass-bg: rgba(30, 41, 59, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --card-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+        }
+
+        /* --- GLOBAL STYLES --- */
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; transition: background-color 0.3s, color 0.3s; }
+        body { background: var(--bg-color); color: var(--text-main); display: flex; min-height: 100vh; overflow-x: hidden; }
+        
+        /* Glassmorphism Utility */
+        .glass { background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--glass-border); border-radius: 16px; box-shadow: var(--card-shadow); }
+
+        /* --- DISCLAIMER BANNER --- */
+        .disclaimer-banner { position: fixed; top: 0; left: var(--sidebar-width); right: 0; background: rgba(229, 62, 62, 0.9); color: white; text-align: center; padding: 8px; font-size: 0.85rem; font-weight: 600; z-index: 1000; backdrop-filter: blur(4px); }
+
+        /* --- SIDEBAR --- */
+        .sidebar { width: var(--sidebar-width); height: 100vh; position: fixed; left: 0; top: 0; padding: 20px; display: flex; flex-direction: column; z-index: 100; border-right: 1px solid var(--glass-border); background: var(--glass-bg); backdrop-filter: blur(12px); }
+        .brand { font-size: 1.5rem; font-weight: bold; color: var(--primary); margin-bottom: 5px; display: flex; align-items: center; gap: 10px; }
+        .tagline { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 30px; font-style: italic; }
+        .nav-menu { display: flex; flex-direction: column; gap: 10px; flex-grow: 1; }
+        .nav-item { padding: 12px 15px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 12px; font-weight: 500; transition: all 0.2s; color: var(--text-main); }
+        .nav-item:hover, .nav-item.active { background: var(--primary); color: white; transform: translateX(5px); }
+        .theme-toggle { margin-top: auto; padding: 10px; text-align: center; cursor: pointer; border-radius: 8px; background: var(--glass-border); }
+
+        /* --- MAIN CONTENT --- */
+        .main-content { margin-left: var(--sidebar-width); padding: 60px 30px 30px; width: calc(100% - var(--sidebar-width)); display: flex; flex-direction: column; gap: 20px; }
+        .section { display: none; animation: fadeIn 0.4s ease-in-out; }
+        .section.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .header-title { font-size: 2rem; margin-bottom: 20px; color: var(--primary); }
+
+        /* Grid Layouts */
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+        
+        /* Cards */
+        .card { padding: 20px; display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden; }
+        .card-title { font-size: 1.1rem; color: var(--text-muted); font-weight: 600; display: flex; justify-content: space-between; }
+        .card-value { font-size: 2rem; font-weight: bold; }
+        
+        /* --- SMARTWATCH MOCKUP --- */
+        .watch-container { display: flex; justify-content: center; align-items: center; padding: 20px; }
+        .smartwatch { width: 220px; height: 220px; border-radius: 50%; border: 12px solid #333; background: #000; box-shadow: 0 10px 25px rgba(0,0,0,0.5), inset 0 0 20px rgba(255,255,255,0.1); position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; color: white; overflow: hidden; }
+        .watch-band-top, .watch-band-bottom { position: absolute; width: 120px; height: 40px; background: #222; left: 50%; transform: translateX(-50%); border-radius: 10px; z-index: -1; }
+        .watch-band-top { top: -30px; }
+        .watch-band-bottom { bottom: -30px; }
+        .watch-time { font-size: 1.2rem; margin-bottom: 5px; color: #ccc; }
+        .watch-risk { font-size: 1.5rem; font-weight: bold; text-align: center; padding: 5px 15px; border-radius: 20px; margin-bottom: 15px; }
+        .watch-metrics { display: flex; gap: 15px; font-size: 0.9rem; }
+        .watch-metric { display: flex; flex-direction: column; align-items: center; }
+        .watch-metric i { color: var(--primary-light); margin-bottom: 3px; }
+
+        /* --- MARKOV & PIPELINE VISUALS --- */
+        .pipeline-container { display: flex; justify-content: space-between; align-items: center; padding: 20px 10px; overflow-x: auto; }
+        .pipeline-node { text-align: center; padding: 15px; border-radius: 12px; background: rgba(0, 128, 128, 0.1); border: 1px solid var(--primary); min-width: 120px; }
+        .pipeline-arrow { color: var(--primary); font-size: 1.5rem; animation: pulseArrow 2s infinite; }
+        @keyframes pulseArrow { 0% { opacity: 0.4; transform: translateX(0); } 50% { opacity: 1; transform: translateX(5px); } 100% { opacity: 0.4; transform: translateX(0); } }
+
+        .markov-chain { display: flex; flex-direction: column; gap: 15px; align-items: center; padding: 20px; }
+        .markov-state { padding: 15px 30px; border-radius: 30px; font-weight: bold; text-align: center; width: 200px; }
+        .state-normal { background: rgba(56, 178, 89, 0.2); border: 2px solid var(--risk-normal); color: var(--risk-normal); }
+        .state-watch { background: rgba(246, 224, 94, 0.2); border: 2px solid var(--risk-watch); color: #d69e2e; }
+        .state-warning { background: rgba(237, 137, 54, 0.2); border: 2px solid var(--risk-warning); color: var(--risk-warning); }
+        .state-high { background: rgba(229, 62, 62, 0.2); border: 2px solid var(--risk-high); color: var(--risk-high); }
+
+        /* Explainable AI List */
+        .xai-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+        .xai-item { display: flex; justify-content: space-between; padding: 10px; background: rgba(0,0,0,0.05); border-radius: 8px; border-left: 4px solid var(--primary); }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .sidebar { transform: translateX(-100%); transition: 0.3s; }
+            .sidebar.open { transform: translateX(0); }
+            .main-content { margin-left: 0; width: 100%; padding-top: 80px; }
+            .disclaimer-banner { left: 0; }
+            .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+            .mobile-menu-btn { display: block; position: fixed; top: 45px; left: 15px; z-index: 1001; background: var(--primary); color: white; border: none; padding: 10px; border-radius: 5px; }
+        }
+        @media (min-width: 769px) { .mobile-menu-btn { display: none; } }
+    </style>
+</head>
+<body>
+
+    <div class="disclaimer-banner">
+        IMPORTANT: This system DOES NOT measure blood glucose. This is NOT a medical diagnosis system or a glucose meter. It estimates risk and recommends confirmation using CGM or a standard blood glucose meter.
+    </div>
+
+    <button class="mobile-menu-btn" onclick="toggleSidebar()"><i class="fas fa-bars"></i></button>
+
+    <nav class="sidebar">
+        <div class="brand"><i class="fas fa-shield-heart"></i> HypoSentinel</div>
+        <div class="tagline">Detect the signal. Predict the risk. Protect every moment.</div>
+        
+        <div class="nav-menu">
+            <div class="nav-item active" onclick="showSection('home')"><i class="fas fa-home"></i> Home</div>
+            <div class="nav-item" onclick="showSection('live')"><i class="fas fa-heartbeat"></i> Live Monitoring</div>
+            <div class="nav-item" onclick="showSection('ai')"><i class="fas fa-brain"></i> AI Analysis</div>
+            <div class="nav-item" onclick="showSection('history')"><i class="fas fa-history"></i> Risk History</div>
+            <div class="nav-item" onclick="showSection('profile')"><i class="fas fa-user-md"></i> Patient Profile</div>
+            <div class="nav-item" onclick="showSection('about')"><i class="fas fa-info-circle"></i> About Project</div>
+        </div>
+
+        <div class="theme-toggle" onclick="toggleTheme()">
+            <i class="fas fa-moon"></i> Toggle Theme
+        </div>
+    </nav>
+
+    <main class="main-content">
+        
+        <section id="home" class="section active">
+            <h1 class="header-title">Dashboard Overview</h1>
+            <div class="grid-4">
+                <div class="card glass">
+                    <div class="card-title">Current Risk State <i class="fas fa-shield-alt" style="color: var(--risk-normal)"></i></div>
+                    <div class="card-value" id="dash-risk" style="color: var(--risk-normal);">Normal</div>
+                    <div style="font-size: 0.85rem; color: var(--text-muted);">Probability: <span id="dash-prob">92%</span></div>
+                </div>
+                <div class="card glass">
+                    <div class="card-title">Heart Rate <i class="fas fa-heart" style="color: #e53e3e;"></i></div>
+                    <div class="card-value"><span id="dash-hr">72</span> <span style="font-size: 1rem;">bpm</span></div>
+                    <div style="font-size: 0.85rem; color: var(--text-muted);">Signal Quality: <span style="color: var(--risk-normal)">Excellent</span></div>
+                </div>
+                <div class="card glass">
+                    <div class="card-title">Skin Temp <i class="fas fa-thermometer-half" style="color: #ed8936;"></i></div>
+                    <div class="card-value"><span id="dash-temp">36.5</span> <span style="font-size: 1rem;">°C</span></div>
+                </div>
+                <div class="card glass">
+                    <div class="card-title">Device Battery <i class="fas fa-battery-three-quarters" style="color: var(--risk-normal);"></i></div>
+                    <div class="card-value">78%</div>
+                </div>
+            </div>
+
+            <h2 style="margin-top: 30px; margin-bottom: 15px; color: var(--primary);">AI Pipeline Architecture</h2>
+            <div class="card glass pipeline-container">
+                <div class="pipeline-node"><i class="fas fa-clock"></i><br>Smartwatch</div>
+                <i class="fas fa-arrow-right pipeline-arrow"></i>
+                <div class="pipeline-node"><i class="fas fa-wave-square"></i><br>Feature Extraction</div>
+                <i class="fas fa-arrow-right pipeline-arrow"></i>
+                <div class="pipeline-node"><i class="fas fa-user-cog"></i><br>Personalized Baseline</div>
+                <i class="fas fa-arrow-right pipeline-arrow"></i>
+                <div class="pipeline-node"><i class="fas fa-network-wired"></i><br>Random Forest Model</div>
+                <i class="fas fa-arrow-right pipeline-arrow"></i>
+                <div class="pipeline-node"><i class="fas fa-project-diagram"></i><br>Markov Transition</div>
+                <i class="fas fa-arrow-right pipeline-arrow"></i>
+                <div class="pipeline-node" style="background: rgba(229, 62, 62, 0.2); border-color: var(--risk-high);"><i class="fas fa-bell"></i><br>Risk Alert</div>
+            </div>
+        </section>
+
+        <section id="live" class="section">
+            <h1 class="header-title">Live Smartwatch Monitoring</h1>
+            <div class="grid-2">
+                <div class="card glass watch-container">
+                    <div class="smartwatch">
+                        <div class="watch-band-top"></div>
+                        <div class="watch-time" id="watch-time">14:30</div>
+                        <div class="watch-risk" id="watch-risk-display" style="background: var(--risk-normal); color: white;">Normal</div>
+                        <div class="watch-metrics">
+                            <div class="watch-metric"><i class="fas fa-heart"></i><span id="watch-hr">72</span></div>
+                            <div class="watch-metric"><i class="fas fa-bolt"></i><span>78%</span></div>
+                        </div>
+                        <div class="watch-band-bottom"></div>
+                    </div>
+                </div>
+
+                <div class="card glass">
+                    <h3 style="margin-bottom: 10px;">Live Physiological Signals</h3>
+                    <canvas id="liveChart" height="200"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section id="ai" class="section">
+            <h1 class="header-title">AI Engine Analysis</h1>
+            <div class="grid-2">
+                <div class="card glass">
+                    <h3 style="margin-bottom: 15px;"><i class="fas fa-project-diagram"></i> Markov Chain Risk State</h3>
+                    <div class="markov-chain">
+                        <div class="markov-state state-normal" id="mc-normal">Normal (85%)</div>
+                        <i class="fas fa-arrow-down" style="color: var(--text-muted)"></i>
+                        <div class="markov-state state-watch" id="mc-watch">Watch (10%)</div>
+                        <i class="fas fa-arrow-down" style="color: var(--text-muted)"></i>
+                        <div class="markov-state state-warning" id="mc-warning">Warning (4%)</div>
+                        <i class="fas fa-arrow-down" style="color: var(--text-muted)"></i>
+                        <div class="markov-state state-high" id="mc-high">High Risk (1%)</div>
+                    </div>
+                </div>
+
+                <div class="card glass">
+                    <h3 style="margin-bottom: 15px;"><i class="fas fa-magic"></i> Explainable AI (Why is this happening?)</h3>
+                    <ul class="xai-list">
+                        <li class="xai-item">
+                            <span>HR increased above baseline (+12%)</span>
+                            <span style="color: var(--risk-high); font-weight: bold;">88% Confidence</span>
+                        </li>
+                        <li class="xai-item">
+                            <span>HRV decreased (Sympathetic dominance)</span>
+                            <span style="color: var(--risk-warning); font-weight: bold;">76% Confidence</span>
+                        </li>
+                        <li class="xai-item">
+                            <span>Low movement context</span>
+                            <span style="color: var(--risk-normal); font-weight: bold;">95% Confidence</span>
+                        </li>
+                        <li class="xai-item">
+                            <span>Time context: Nighttime window</span>
+                            <span style="color: var(--risk-normal); font-weight: bold;">100% Confidence</span>
+                        </li>
+                    </ul>
+
+                    <h3 style="margin-top: 25px; margin-bottom: 15px;"><i class="fas fa-wave-square"></i> Extracted Features</h3>
+                    <div class="grid-2" style="font-size: 0.9rem;">
+                        <div>• HR Mean: <strong id="feat-hr">72.4</strong></div>
+                        <div>• HRV Mean: <strong id="feat-hrv">45.2</strong></div>
+                        <div>• HR Variance: <strong>4.2</strong></div>
+                        <div>• Temp Delta: <strong>-0.2°C</strong></div>
+                        <div>• Night Flag: <strong>True</strong></div>
+                        <div>• Movement Score: <strong>1.2</strong></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="history" class="section">
+            <h1 class="header-title">Risk Alert History</h1>
+            <div class="card glass">
+                <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                    <thead>
+                        <tr style="border-bottom: 1px solid var(--glass-border);">
+                            <th style="padding: 10px;">Time</th>
+                            <th style="padding: 10px;">Severity</th>
+                            <th style="padding: 10px;">Probability</th>
+                            <th style="padding: 10px;">Duration</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr style="border-bottom: 1px solid rgba(0,0,0,0.05);">
+                            <td style="padding: 10px;">Today, 03:15 AM</td>
+                            <td style="padding: 10px;"><span style="background: var(--risk-warning); color: white; padding: 3px 8px; border-radius: 12px; font-size: 0.8rem;">Warning</span></td>
+                            <td style="padding: 10px;">74%</td>
+                            <td style="padding: 10px;">12 mins</td>
+                        </tr>
+                        <tr style="border-bottom: 1px solid rgba(0,0,0,0.05);">
+                            <td style="padding: 10px;">Yesterday, 04:30 AM</td>
+                            <td style="padding: 10px;"><span style="background: var(--risk-high); color: white; padding: 3px 8px; border-radius: 12px; font-size: 0.8rem;">High Risk</span></td>
+                            <td style="padding: 10px;">91%</td>
+                            <td style="padding: 10px;">25 mins</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 10px;">Oct 12, 02:10 AM</td>
+                            <td style="padding: 10px;"><span style="background: var(--risk-watch); color: black; padding: 3px 8px; border-radius: 12px; font-size: 0.8rem;">Watch</span></td>
+                            <td style="padding: 10px;">45%</td>
+                            <td style="padding: 10px;">8 mins</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section id="profile" class="section">
+            <h1 class="header-title">Patient Profile & Baselines</h1>
+            <div class="grid-2">
+                <div class="card glass">
+                    <h3 style="margin-bottom: 15px;"><i class="fas fa-user"></i> Demographics</h3>
+                    <p><strong>Age:</strong> 34</p>
+                    <p><strong>Weight:</strong> 72 kg</p>
+                    <p><strong>Height:</strong> 175 cm</p>
+                    <p><strong>Diabetes Type:</strong> Type 1 (Insulin-treated)</p>
+                    <p><strong>Target Range:</strong> 70 - 180 mg/dL</p>
+                    <p><strong>Sleep Schedule:</strong> 23:00 - 07:00</p>
+                </div>
+                <div class="card glass">
+                    <h3 style="margin-bottom: 15px;"><i class="fas fa-sliders-h"></i> Personalized Baselines</h3>
+                    <p><strong>Baseline HR (Night):</strong> 58 bpm</p>
+                    <p><strong>Baseline HRV (Night):</strong> 52 ms</p>
+                    <p><strong>Baseline Temp:</strong> 36.4 °C</p>
+                    <hr style="margin: 10px 0; border: 0; border-top: 1px solid var(--glass-border);">
+                    <p><em>Baseline Status: <span style="color: var(--risk-normal)">Calibrated (14 days data)</span></em></p>
+                </div>
+            </div>
+        </section>
+
+        <section id="about" class="section">
+            <h1 class="header-title">About HypoSentinel</h1>
+            <div class="card glass" style="line-height: 1.6;">
+                <h3 style="color: var(--primary); margin-bottom: 10px;">Clinical Problem</h3>
+                <p>Severe hypoglycemia, especially during nighttime sleep, poses a significant risk to individuals with insulin-treated diabetes. Traditional monitoring often relies on active patient participation or expensive continuous glucose monitors (CGMs).</p>
+                
+                <h3 style="color: var(--primary); margin-top: 20px; margin-bottom: 10px;">Innovation</h3>
+                <p>HypoSentinel is an AI-powered early warning companion that analyzes smartwatch physiological signals (HR, HRV, Skin Temperature, Movement) to estimate the risk of hypoglycemia *before* severe symptoms occur. It acts as an affordable, non-invasive secondary safety net.</p>
+                
+                <h3 style="color: var(--primary); margin-top: 20px; margin-bottom: 10px;">Technology Stack</h3>
+                <p>Designed for Wear OS devices (e.g., Samsung Galaxy Watch), utilizing Time-Series Analysis, Random Forest models for risk classification, and Markov Chains for state transition probability tracking. The interface uses pure HTML5, CSS3, and Vanilla JavaScript.</p>
+                
+                <div style="margin-top: 20px; padding: 15px; background: rgba(0,0,0,0.05); border-radius: 8px; font-style: italic;">
+                    "Designed for Future Clinical Validation. Low-cost Software Prototype intended for research demonstration."
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        // --- NAVIGATION LOGIC ---
+        function showSection(sectionId) {
+            document.querySelectorAll('.section').forEach(sec => sec.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(nav => nav.classList.remove('active'));
+            
+            document.getElementById(sectionId).classList.add('active');
+            event.currentTarget.classList.add('active');
+
+            if (window.innerWidth <= 768) {
+                document.querySelector('.sidebar').classList.remove('open');
+            }
+        }
+
+        function toggleSidebar() {
+            document.querySelector('.sidebar').classList.toggle('open');
+        }
+
+        // --- THEME LOGIC ---
+        function toggleTheme() {
+            const body = document.body;
+            if (body.getAttribute('data-theme') === 'dark') {
+                body.removeAttribute('data-theme');
+            } else {
+                body.setAttribute('data-theme', 'dark');
+            }
+            updateChartTheme();
+        }
+
+        // --- CLOCK SIMULATION ---
+        setInterval(() => {
+            const now = new Date();
+            document.getElementById('watch-time').innerText = now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+        }, 1000);
+
+        // --- CHART & DATA SIMULATION LOGIC ---
+        let hrData = Array(20).fill(70);
+        let hrvData = Array(20).fill(50);
+        const labels = Array(20).fill('');
+
+        const ctx = document.getElementById('liveChart').getContext('2d');
+        Chart.defaults.color = '#718096';
+        
+        const liveChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    { label: 'HR (bpm)', data: hrData, borderColor: '#e53e3e', tension: 0.4, borderWidth: 2, pointRadius: 0 },
+                    { label: 'HRV (ms)', data: hrvData, borderColor: '#4db8ff', tension: 0.4, borderWidth: 2, pointRadius: 0 }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: { duration: 0 },
+                scales: {
+                    y: { min: 30, max: 120, grid: { color: 'rgba(0,0,0,0.05)' } },
+                    x: { grid: { display: false } }
+                },
+                plugins: { legend: { position: 'top' } }
+            }
+        });
+
+        function updateChartTheme() {
+            const isDark = document.body.getAttribute('data-theme') === 'dark';
+            liveChart.options.scales.y.grid.color = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+            liveChart.update();
+        }
+
+        // Simulate incoming smartwatch data
+        setInterval(() => {
+            // Generate random walk data
+            const lastHr = hrData[hrData.length - 1];
+            const newHr = Math.max(50, Math.min(110, lastHr + (Math.random() * 4 - 2)));
+            
+            const lastHrv = hrvData[hrvData.length - 1];
+            const newHrv = Math.max(20, Math.min(80, lastHrv + (Math.random() * 6 - 3)));
+            
+            const newTemp = (36.0 + Math.random() * 1.5).toFixed(1);
+
+            hrData.push(newHr);
+            hrData.shift();
+            hrvData.push(newHrv);
+            hrvData.shift();
+
+            liveChart.update();
+
+            // Update DOM Elements
+            document.getElementById('dash-hr').innerText = Math.round(newHr);
+            document.getElementById('watch-hr').innerText = Math.round(newHr);
+            document.getElementById('feat-hr').innerText = newHr.toFixed(1);
+            
+            document.getElementById('dash-temp').innerText = newTemp;
+            document.getElementById('feat-hrv').innerText = newHrv.toFixed(1);
+
+            // Simple Risk Logic Simulation based on HR trend
+            calculateRiskState(newHr, newHrv);
+
+        }, 1000);
+
+        function calculateRiskState(hr, hrv) {
+            let state = 'Normal';
+            let color = 'var(--risk-normal)';
+            let prob = '85%';
+
+            if (hr > 95 && hrv < 35) {
+                state = 'High Risk'; color = 'var(--risk-high)'; prob = '92%';
+            } else if (hr > 85 && hrv < 40) {
+                state = 'Warning'; color = 'var(--risk-warning)'; prob = '74%';
+            } else if (hr > 78) {
+                state = 'Watch'; color = 'var(--risk-watch)'; prob = '45%';
+            }
+
+            // Update Dashboard
+            const dashRisk = document.getElementById('dash-risk');
+            dashRisk.innerText = state;
+            dashRisk.style.color = color;
+            document.getElementById('dash-prob').innerText = prob;
+            document.querySelector('.fa-shield-alt').style.color = color;
+
+            // Update Smartwatch
+            const watchRisk = document.getElementById('watch-risk-display');
+            watchRisk.innerText = state;
+            watchRisk.style.background = color;
+            if(state === 'Watch') watchRisk.style.color = 'black';
+            else watchRisk.style.color = 'white';
+
+            // Highlight Markov State
+            document.querySelectorAll('.markov-state').forEach(el => el.style.opacity = '0.3');
+            if(state === 'Normal') document.getElementById('mc-normal').style.opacity = '1';
+            if(state === 'Watch') document.getElementById('mc-watch').style.opacity = '1';
+            if(state === 'Warning') document.getElementById('mc-warning').style.opacity = '1';
+            if(state === 'High Risk') document.getElementById('mc-high').style.opacity = '1';
+        }
+    </script>
+</body>
+</html>
